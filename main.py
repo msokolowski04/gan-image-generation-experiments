@@ -1,4 +1,5 @@
 import matplotlib.pyplot as plt
+import tensorflow as tf
 from generator import build_generator
 from discriminator import build_discriminator
 from configuration import Configuration
@@ -17,15 +18,31 @@ if __name__ == "__main__":
 
 	configuration_1 = Configuration(
 		latent_dim=32,
-		epochs=100,
+		epochs=50,
 		batch_size=64,
 		seed=42,
 		training_samples=6000,
+		training_strategy="alternating",
 		name="GAN_01"
 	)
 
+	configuration_2 = Configuration(
+		latent_dim=32,
+		epochs=50,
+		batch_size=64,
+		seed=42,
+		training_samples=6000,
+		training_strategy="simultaneous",
+		name="GAN_02"
+	)
+
+	tf.random.set_seed(configuration_1.seed)
 	generator_1 = build_generator(configuration_1.latent_dim)
 	discriminator_1 = build_discriminator()
+	generator_2 = build_generator(configuration_2.latent_dim)
+	discriminator_2 = build_discriminator()
+	generator_2.set_weights(generator_1.get_weights())
+	discriminator_2.set_weights(discriminator_1.get_weights())
 
 	history_D1, history_G1, sample_1 = train_model(
 		configuration_1,
@@ -39,17 +56,6 @@ if __name__ == "__main__":
 
 	save_results(configuration_1, generator_1, discriminator_1, optimizer_G, optimizer_D, history_D1, history_G1)
 
-	configuration_2 = Configuration(
-		latent_dim=64,
-		epochs=100,
-		batch_size=64,
-		seed=42,
-		training_samples=6000,
-		name="GAN_02"
-	)
-
-	generator_2 = build_generator(configuration_2.latent_dim)
-	discriminator_2 = build_discriminator()
 	optimizer_G = optimizers.Adam(learning_rate=0.0002, beta_1=0.5)
 	optimizer_D = optimizers.Adam(learning_rate=0.0002, beta_1=0.5)
 

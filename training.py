@@ -11,6 +11,13 @@ def train_gan(configuration, generator, discriminator, optimizer_G,
 	z_D = random_z.normal(shape)
 	z_G = random_z.normal(shape)
 
+	if configuration.training_strategy == "simultaneous":
+		return train_gan_simultaneously(
+			generator, discriminator, real, z_D, z_G, optimizer_G, optimizer_D, bce
+		)
+	if configuration.training_strategy != "alternating":
+		raise ValueError(f"Unknown training strategy: {configuration.training_strategy}")
+
 	loss_D = train_discriminator(
 		generator,
 		discriminator,
@@ -28,6 +35,32 @@ def train_gan(configuration, generator, discriminator, optimizer_G,
 		bce
 	)
 
+	return loss_D, loss_G
+
+
+def train_gan_simultaneously(generator, discriminator, real, z_D, z_G,
+							 optimizer_G, optimizer_D, bce):
+	generated_D = tf.stop_gradient(generator(z_D, training=False))
+
+	# Compute both gradients before applying either optimizer update.
+	with tf.GradientTape(persistent=True) as tape:
+		real_grades = discriminator(real, training=True)
+		generated_grades = discriminator(generated_D, training=True)
+		loss_D = (
+			bce(tf.ones_like(real_grades), real_grades)
+			+ bce(tf.zeros_like(generated_grades), generated_grades)
+		) / 2
+
+		generated_G = generator(z_G, training=True)
+		generator_grades = discriminator(generated_G, training=False)
+		loss_G = bce(tf.ones_like(generator_grades), generator_grades)
+
+	discriminator_gradients = tape.gradient(loss_D, discriminator.trainable_variables)
+	generator_gradients = tape.gradient(loss_G, generator.trainable_variables)
+	del tape
+
+	optimizer_D.apply_gradients(zip(discriminator_gradients, discriminator.trainable_variables))
+	optimizer_G.apply_gradients(zip(generator_gradients, generator.trainable_variables))
 	return loss_D, loss_G
 
 
